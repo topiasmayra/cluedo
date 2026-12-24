@@ -254,7 +254,7 @@
     const rng = opts.rng || Math.random;
     const suspects = getSuspects(edition);
     const suspectMeta = getSuspectMeta(edition);
-    const playerCount = Math.max(3, Math.min(6, opts.playerCount || 4));
+    const playerCount = Math.max(3, Math.min(6, opts.playerCount || 6));
     const humanName = (opts.humanName || "Minä").trim() || "Minä";
     const humanSuspectIdx = Math.max(0, Math.min(5, opts.humanSuspectIdx || 0));
 

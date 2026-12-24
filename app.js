@@ -2,14 +2,14 @@
   "use strict";
 
   const CG = window.CluedoGame;
-  const STORAGE_KEY = "cluedo_etsiva_v2";
+  const STORAGE_KEY = "cluedo_etsiva_v3";
 
   let aiTimer = null;
 
   function defaultState() {
     const game = CG.createGame({
       edition: "white",
-      playerCount: 4,
+      playerCount: 6,
       humanName: "Minä",
       humanSuspectIdx: 0
     });
@@ -248,6 +248,9 @@
     strip.innerHTML = g.players
       .map(p => {
         const loc = p.pos.room ? p.pos.room : "Käytävä";
+        const displayName = p.isHuman && p.name !== p.suspect
+          ? `${p.name} (${p.suspect})`
+          : p.name;
         const cls = [
           "p-pill",
           p.idx === g.turn && g.phase !== "game_over" ? "active" : "",
@@ -257,7 +260,7 @@
           <div class="${cls}">
             <span class="turn-dot" style="background:${p.color}; flex-shrink:0;"></span>
             <div style="min-width:0;">
-              <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.name)}</div>
+              <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(displayName)}</div>
               <div style="font-size:11px; color:var(--muted);">${escapeHtml(loc)} · ${p.cards.length} k</div>
             </div>
           </div>
