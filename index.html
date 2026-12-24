@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cluedo-etsivä" />
+  <title>Cluedo-etsivä — Pelattava Cluedo</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>🔍 Cluedo-etsivä</h1>
+    <div class="header-actions">
+      <button class="icon-btn" id="newGameHeaderBtn" title="Uusi peli">🎲 Uusi</button>
+      <button class="icon-btn" id="themeBtn" title="Vaihda teema">🌙</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- PELI -->
+    <section id="view-play" class="view active">
+      <div id="playableContainer">
+        <div class="card">
+          <div class="turn-header">
+            <div class="turn-badge" id="turnBadge"></div>
+            <div class="dice-pill" id="dicePill" style="display:none;"></div>
+          </div>
+          <div class="event-banner" id="eventBanner"></div>
+          <div class="action-row" id="turnActions"></div>
+          <div class="players-strip" id="playersStrip"></div>
+        </div>
+
+        <div class="card">
+          <h2>Kartano</h2>
+          <div class="board-wrap">
+            <div class="board" id="mansionBoard" aria-label="Cluedo-pelilauta"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Omat korttisi</h2>
+          <div class="hand-grid" id="myHandGrid"></div>
+        </div>
+      </div>
+
+      <!-- Etsivävihko-tilan pikasyöttö (jos pelataan oikealla lautapelillä) -->
+      <div id="companionGuessContainer" style="display:none;">
+        <div class="card">
+          <h2>Kirjaa arvaus (Etsivävihko-tila)</h2>
+          <label class="field">
+            <span>Kuka arvasi?</span>
+            <select id="gAsker"></select>
+          </label>
+          <label class="field">
+            <span>Epäilty</span>
+            <select id="gSuspect"></select>
+          </label>
+          <label class="field">
+            <span>Ase</span>
+            <select id="gWeapon"></select>
+          </label>
+          <label class="field">
+            <span>Huone</span>
+            <select id="gRoom"></select>
+          </label>
+          <label class="field">
+            <span>Kuka näytti kortin?</span>
+            <select id="gShower"></select>
+          </label>
+          <label class="field" id="shownCardWrap" style="display:none;">
+            <span>Minkä kortin näit? (valinnainen)</span>
+            <select id="gShownCard"></select>
+          </label>
+          <button class="primary-btn" id="saveManualGuessBtn">Tallenna arvaus</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAULUKKO -->
+    <section id="view-sheet" class="view">
+      <div class="card">
+        <h2>Päätelty ratkaisu</h2>
+        <div class="solution-bar" id="solutionBar"></div>
+      </div>
+
+      <div class="legend">
+        <span>Napauta solua: tyhjä → <b>✕</b> → <b>✓</b> → <b>?</b></span>
+        <span><b>✨</b> = automaattisesti päätelty</span>
+      </div>
+
+      <div class="table-wrap">
+        <table id="sheetTable"></table>
+      </div>
+    </section>
+
+    <!-- LOKI -->
+    <section id="view-log" class="view">
+      <div class="card">
+        <h2>Arvausloki</h2>
+        <div id="logList"></div>
+      </div>
+    </section>
+
+    <!-- ASETUKSET -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <h2>Pelitila</h2>
+        <label class="field">
+          <span>Valitse tila</span>
+          <select id="modeSelect">
+            <option value="play">🎮 Pelattava Cluedo (tekoälyvastustajat)</option>
+            <option value="companion">📝 Etsivävihko (fyysisen lautapelin tueksi)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="card" id="newGameSetupCard">
+        <h2>Uusi peli</h2>
+        <label class="field">
+          <span>Painos (6. epäilty)</span>
+          <select id="setupEdition">
+            <option value="white">Klassinen (Rouva Valkoinen)</option>
+            <option value="orchid">Uusi painos (Tohtori Orkidea)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Oma nimesi</span>
+          <input type="text" id="setupHumanName" value="Minä" maxlength="24" />
+        </label>
+        <label class="field">
+          <span>Hahmosi</span>
+          <select id="setupHumanSuspect"></select>
+        </label>
+        <label class="field">
+          <span>Pelaajien määrä (yhteensä)</span>
+          <select id="setupPlayerCount">
+            <option value="3">3 pelaajaa (Sinä + 2 tekoälyä)</option>
+            <option value="4" selected>4 pelaajaa (Sinä + 3 tekoälyä)</option>
+            <option value="5">5 pelaajaa (Sinä + 4 tekoälyä)</option>
+            <option value="6">6 pelaajaa (Sinä + 5 tekoälyä)</option>
+          </select>
+        </label>
+        <button class="primary-btn" id="startNewGameBtn">🎲 Aloita uusi peli</button>
+      </div>
+
+      <div id="companionSettingsWrap" style="display:none;">
+        <div class="card">
+          <h2>Painos</h2>
+          <label class="field">
+            <span>6. epäilty</span>
+            <select id="editionSelect">
+              <option value="white">Klassinen (Rouva Valkoinen)</option>
+              <option value="orchid">Uusi painos (Tohtori Orkidea)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>Pelaajat (järjestyksessä myötäpäivään)</h2>
+          <div id="playersEditor"></div>
+          <button class="icon-btn" id="addPlayerBtn" style="width:100%; padding:10px;">+ Lisää pelaaja</button>
+        </div>
+
+        <div class="card">
+          <h2>Omat aloituskorttisi (1. pelaaja)</h2>
+          <div class="chip-grid" id="myCardsGrid"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Pelin hallinta</h2>
+        <button class="danger-btn" id="resetNotesBtn">Nollaa käsin tehdyt merkinnät</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- EPÄILY-MODAALI -->
+  <div class="modal-backdrop" id="suggestModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>🕵️ Tee epäily</h3>
+      <p id="suggestRoomText"></p>
+      <label class="field">
+        <span>Epäilty</span>
+        <select id="mSugSuspect"></select>
+      </label>
+      <label class="field">
+        <span>Ase</span>
+        <select id="mSugWeapon"></select>
+      </label>
+      <div class="action-row">
+        <button class="btn btn-secondary" id="cancelSuggestBtn">Peruuta</button>
+        <button class="btn btn-primary" id="confirmSuggestBtn">Esitä epäily</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SYYTÖS-MODAALI -->
+  <div class="modal-backdrop" id="accuseModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>⚖️ Tee lopullinen syytös</h3>
+      <p>Jos syytöksesi on oikein, voitat pelin heti! Jos olet väärässä, putoat pelistä.</p>
+      <label class="field">
+        <span>Epäilty</span>
+        <select id="mAccSuspect"></select>
+      </label>
+      <label class="field">
+        <span>Ase</span>
+        <select id="mAccWeapon"></select>
+      </label>
+      <label class="field">
+        <span>Huone</span>
+        <select id="mAccRoom"></select>
+      </label>
+      <div class="action-row">
+        <button class="btn btn-secondary" id="cancelAccuseBtn">Peruuta</button>
+        <button class="btn btn-danger" id="confirmAccuseBtn">Syytä!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KORTIN NÄYTTÖ -MODAALI -->
+  <div class="modal-backdrop" id="disproveModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>🃏 Näytä kortti</h3>
+      <p id="disprovePromptText"></p>
+      <div class="action-row" id="disproveCardChoices"></div>
+    </div>
+  </div>
+
+  <nav class="tabbar">
+    <button class="tab-btn active" data-tab="play"><span class="ico">🎲</span>Peli</button>
+    <button class="tab-btn" data-tab="sheet"><span class="ico">📋</span>Taulukko</button>
+    <button class="tab-btn" data-tab="log"><span class="ico">📜</span>Loki</button>
+    <button class="tab-btn" data-tab="settings"><span class="ico">⚙️</span>Asetukset</button>
+  </nav>
+
+  <script src="game.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
