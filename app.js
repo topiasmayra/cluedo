@@ -2,7 +2,7 @@
   "use strict";
 
   const CG = window.CluedoGame;
-  const STORAGE_KEY = "cluedo_etsiva_v3";
+  const STORAGE_KEY = "cluedo_etsiva_v4";
 
   let aiTimer = null;
 
@@ -15,7 +15,7 @@
     });
     return {
       theme: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-      mode: "play", // 'play' | 'companion'
+      mode: "companion", // 'companion' | 'play'
       game,
       manual: {}, // manual overrides for deduction sheet in play mode
       companion: {
@@ -883,7 +883,26 @@
     scheduleAIIfNeeded();
   }
 
+  function updateModeChrome() {
+    const tabBtn = document.getElementById("playOrGuessTabBtn");
+    const hdrBtn = document.getElementById("newGameHeaderBtn");
+    if (state.mode === "companion") {
+      if (tabBtn) tabBtn.innerHTML = `<span class="ico">➕</span>Arvaus`;
+      if (hdrBtn) {
+        hdrBtn.textContent = "🔄 Nollaa";
+        hdrBtn.title = "Nollaa merkinnät ja loki";
+      }
+    } else {
+      if (tabBtn) tabBtn.innerHTML = `<span class="ico">🎲</span>Peli`;
+      if (hdrBtn) {
+        hdrBtn.textContent = "🎲 Uusi";
+        hdrBtn.title = "Uusi peli";
+      }
+    }
+  }
+
   function renderAll() {
+    updateModeChrome();
     renderPlayView();
     renderSheet();
     renderLog();
@@ -900,7 +919,14 @@
           switchTab("play");
         }
       } else {
-        switchTab("settings");
+        if (confirm("Nollataanko kaikki merkinnät, omat kortit ja arvausloki uutta peliä varten?")) {
+          state.companion.manual = {};
+          state.companion.guesses = [];
+          state.companion.myCards = [];
+          saveState();
+          renderAll();
+          switchTab("sheet");
+        }
       }
     });
 
@@ -918,7 +944,7 @@
       clearAITimer();
       state.mode = e.target.value;
       saveState();
-      renderAll();
+      switchTab(state.mode === "play" ? "play" : "sheet");
       scheduleAIIfNeeded();
     });
 
