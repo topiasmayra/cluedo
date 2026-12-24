@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import CluedoGame from "../game.js";
 
+test("createGame defaults to all 6 characters and deals 3 cards each", () => {
+  const game = CluedoGame.createGame();
+  assert.equal(game.players.length, 6);
+  for (const p of game.players) {
+    assert.equal(p.cards.length, 3);
+  }
+});
+
 test("createGame deals all 21 cards cleanly with 3 in envelope and 18 among players", () => {
   const game = CluedoGame.createGame({
     edition: "white",
