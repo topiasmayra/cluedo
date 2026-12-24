@@ -13,6 +13,7 @@
   <header>
     <h1>🔍 Cluedo-etsivä</h1>
     <div class="header-actions">
+      <button class="icon-btn" id="undoBtn" title="Kumoa viimeisin muutos" disabled>↩️ Kumoa</button>
       <button class="icon-btn" id="newGameHeaderBtn" title="Nollaa kortti">🔄 Nollaa</button>
       <button class="icon-btn" id="themeBtn" title="Vaihda teema">🌙</button>
     </div>
@@ -85,13 +86,27 @@
         <div class="solution-bar" id="solutionBar"></div>
       </div>
 
+      <div class="card" id="hintCard">
+        <div class="hint-header">
+          <h2 style="margin:0;">💡 Vinkki seuraavaan arvaukseen</h2>
+          <button class="icon-btn" id="toggleHintBtn">Näytä vinkki</button>
+        </div>
+        <div id="hintBody" style="display:none; margin-top:10px;"></div>
+      </div>
+
       <div class="legend">
         <span>Napauta solua: tyhjä → <b>✕</b> → <b>✓</b> → <b>?</b></span>
-        <span><b>✨</b> = automaattisesti päätelty</span>
+        <span><b>✨</b> = päätelty</span>
+        <span><b>1?</b> = salainen johtolanka</span>
       </div>
 
       <div class="table-wrap">
         <table id="sheetTable"></table>
+      </div>
+
+      <div class="card" id="activeCluesCard" style="display:none;">
+        <h2>Aktiiviset salaiset johtolangat</h2>
+        <div id="activeCluesList"></div>
       </div>
     </section>
 
@@ -158,9 +173,13 @@
         </div>
 
         <div class="card">
-          <h2>Pelaajat (järjestyksessä myötäpäivään)</h2>
+          <h2>Pelaajat & korttimäärät (myötäpäivään)</h2>
+          <p class="field-hint">Syötä halutessasi käsikorttien määrä per pelaaja, jotta päättely osaa merkitä loput kortit automaattisesti.</p>
           <div id="playersEditor"></div>
-          <button class="icon-btn" id="addPlayerBtn" style="width:100%; padding:10px;">+ Lisää pelaaja</button>
+          <div class="action-row" style="margin-top:8px;">
+            <button class="icon-btn" id="addPlayerBtn" style="padding:10px;">+ Lisää pelaaja</button>
+            <button class="icon-btn" id="autoHandSizesBtn" style="padding:10px;">🃏 Laske korttimäärät (18 k)</button>
+          </div>
         </div>
 
         <div class="card">

@@ -148,3 +148,76 @@ test("resolveAccusation wins on exact match and eliminates on wrong guess", () =
   assert.equal(game.winner, 0);
   assert.equal(game.phase, "game_over");
 });
+
+test("defaultHandSizes distributes 18 cards evenly", () => {
+  assert.deepEqual(CluedoGame.defaultHandSizes(4), [5, 5, 4, 4]);
+  assert.deepEqual(CluedoGame.defaultHandSizes(6), [3, 3, 3, 3, 3, 3]);
+  assert.deepEqual(CluedoGame.defaultHandSizes(5), [4, 4, 4, 3, 3]);
+});
+
+test("computeDeduction marks remaining cards 'no' when player handSize is full and 'yes' when forced", () => {
+  // Player 1 has handSize 2 and already owns 2 cards -> all other cards must be 'no'
+  const resFull = CluedoGame.computeDeduction({
+    edition: "white",
+    players: ["Minä", "P2", "P3"],
+    handSizes: [0, 2, 0],
+    myCards: ["Neiti Purppura"],
+    manual: {
+      "Tikari__1": "yes",
+      "Keittiö__1": "yes"
+    },
+    guesses: []
+  });
+  assert.equal(resFull.status["Revolveri"][1], "no");
+  assert.equal(resFull.isAuto["Revolveri"][1], true);
+  assert.equal(resFull.yesCounts[1], 2);
+
+  // Player 2 has handSize 1, and all cards except Kirjasto are 'no' -> Kirjasto must be 'yes'
+  const manual = {};
+  for (const c of CluedoGame.allCards("white")) {
+    if (c !== "Kirjasto") manual[`${c}__2`] = "no";
+  }
+  const resForced = CluedoGame.computeDeduction({
+    edition: "white",
+    players: ["Minä", "P2", "P3"],
+    handSizes: [0, 0, 1],
+    myCards: [],
+    manual,
+    guesses: []
+  });
+  assert.equal(resForced.status["Kirjasto"][2], "yes");
+  assert.equal(resForced.isAuto["Kirjasto"][2], true);
+});
+
+test("computeDeduction tracks unresolved secret clueMarks and recommendNextGuess advises optimally", () => {
+  const sheet = {
+    edition: "white",
+    players: ["Minä", "P2", "P3"],
+    myCards: ["Neiti Purppura", "Tikari", "Keittiö"],
+    manual: {
+      "Eversti Sinappi__1": "no"
+    },
+    guesses: [
+      {
+        id: 1,
+        asker: 2,
+        cards: ["Eversti Sinappi", "Lyijyputki", "Kirjasto"],
+        shower: 1,
+        shownCard: ""
+      }
+    ]
+  };
+  const ded = CluedoGame.computeDeduction(sheet);
+  assert.equal(ded.activeClues.length, 1);
+  assert.deepEqual(ded.clueMarks["Lyijyputki"][1], [1]);
+  assert.deepEqual(ded.clueMarks["Kirjasto"][1], [1]);
+  assert.deepEqual(ded.clueMarks["Eversti Sinappi"][1], []);
+
+  const rec = CluedoGame.recommendNextGuess(sheet, ded);
+  assert.equal(rec.allSolved, false);
+  // Should prioritize Lyijyputki & Kirjasto because they help crack secret clue #1!
+  assert.equal(rec.weapon, "Lyijyputki");
+  assert.equal(rec.room, "Kirjasto");
+  assert.equal(rec.reasons.length, 3);
+});
+
