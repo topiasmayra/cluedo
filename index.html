@@ -6,21 +6,21 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cluedo-etsivä" />
-  <title>Cluedo-etsivä — Pelattava Cluedo</title>
+  <title>Cluedo-etsivä</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header>
     <h1>🔍 Cluedo-etsivä</h1>
     <div class="header-actions">
-      <button class="icon-btn" id="newGameHeaderBtn" title="Uusi peli">🎲 Uusi</button>
+      <button class="icon-btn" id="newGameHeaderBtn" title="Nollaa kortti">🔄 Nollaa</button>
       <button class="icon-btn" id="themeBtn" title="Vaihda teema">🌙</button>
     </div>
   </header>
 
   <main>
-    <!-- PELI -->
-    <section id="view-play" class="view active">
+    <!-- PELI / ARVAUS -->
+    <section id="view-play" class="view">
       <div id="playableContainer">
         <div class="card">
           <div class="turn-header">
@@ -45,10 +45,10 @@
         </div>
       </div>
 
-      <!-- Etsivävihko-tilan pikasyöttö (jos pelataan oikealla lautapelillä) -->
+      <!-- Etsiväkortin arvauksen kirjaus -->
       <div id="companionGuessContainer" style="display:none;">
         <div class="card">
-          <h2>Kirjaa arvaus (Etsivävihko-tila)</h2>
+          <h2>Kirjaa arvaus</h2>
           <label class="field">
             <span>Kuka arvasi?</span>
             <select id="gAsker"></select>
@@ -79,7 +79,7 @@
     </section>
 
     <!-- TAULUKKO -->
-    <section id="view-sheet" class="view">
+    <section id="view-sheet" class="view active">
       <div class="card">
         <h2>Päätelty ratkaisu</h2>
         <div class="solution-bar" id="solutionBar"></div>
@@ -110,8 +110,8 @@
         <label class="field">
           <span>Valitse tila</span>
           <select id="modeSelect">
-            <option value="play">🎮 Pelattava Cluedo (tekoälyvastustajat)</option>
-            <option value="companion">📝 Etsivävihko (fyysisen lautapelin tueksi)</option>
+            <option value="companion" selected>📝 Etsiväkortti (lautapeliä varten)</option>
+            <option value="play">🎮 Yksinpeli (tekoälyvastustajat)</option>
           </select>
         </label>
       </div>
@@ -230,8 +230,8 @@
   </div>
 
   <nav class="tabbar">
-    <button class="tab-btn active" data-tab="play"><span class="ico">🎲</span>Peli</button>
-    <button class="tab-btn" data-tab="sheet"><span class="ico">📋</span>Taulukko</button>
+    <button class="tab-btn active" data-tab="sheet"><span class="ico">📋</span>Taulukko</button>
+    <button class="tab-btn" data-tab="play" id="playOrGuessTabBtn"><span class="ico">➕</span>Arvaus</button>
     <button class="tab-btn" data-tab="log"><span class="ico">📜</span>Loki</button>
     <button class="tab-btn" data-tab="settings"><span class="ico">⚙️</span>Asetukset</button>
   </nav>
