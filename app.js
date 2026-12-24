@@ -5,6 +5,9 @@
   const STORAGE_KEY = "cluedo_etsiva_v4";
 
   let aiTimer = null;
+  let hintVisible = false;
+  const undoStack = [];
+  const MAX_UNDO = 30;
 
   function defaultState() {
     const game = CG.createGame({
@@ -21,11 +24,37 @@
       companion: {
         edition: "white",
         players: ["Minä", "Pelaaja 2", "Pelaaja 3", "Pelaaja 4"],
+        handSizes: [0, 0, 0, 0],
         myCards: [],
         manual: {},
         guesses: []
       }
     };
+  }
+
+  function pushUndo() {
+    undoStack.push(
+      JSON.stringify({
+        manual: state.manual,
+        companion: state.companion
+      })
+    );
+    if (undoStack.length > MAX_UNDO) undoStack.shift();
+    updateUndoBtn();
+  }
+
+  function performUndo() {
+    if (undoStack.length === 0) return;
+    const snap = JSON.parse(undoStack.pop());
+    state.manual = snap.manual;
+    state.companion = snap.companion;
+    saveState();
+    renderAll();
+  }
+
+  function updateUndoBtn() {
+    const btn = document.getElementById("undoBtn");
+    if (btn) btn.disabled = undoStack.length === 0;
   }
 
   function loadState() {
@@ -68,6 +97,7 @@
       return {
         edition: g.edition,
         players: g.players.map(p => p.name),
+        handSizes: g.players.map(p => p.cards.length),
         myCards: g.players[0] ? g.players[0].cards : [],
         manual: state.manual,
         guesses: g.guesses
@@ -600,7 +630,9 @@
   // --- DEDUCTION SHEET RENDERING (Cluedo-etsivä) ---
   function renderSheet() {
     const sheetData = getActiveSheetData();
-    const { status, isAuto, solvedCards, solution } = CG.computeDeduction(sheetData);
+    const deduction = CG.computeDeduction(sheetData);
+    const { status, isAuto, solvedCards, solution, clueMarks, activeClues, yesCounts } = deduction;
+    const handSizes = sheetData.handSizes || [];
 
     // Solution bar
     const solBar = document.getElementById("solutionBar");
@@ -617,11 +649,50 @@
       })
       .join("");
 
+    // Hint card ("Mitä kannattaa arvata seuraavaksi?")
+    const hintBody = document.getElementById("hintBody");
+    const toggleHintBtn = document.getElementById("toggleHintBtn");
+    if (hintBody && toggleHintBtn) {
+      toggleHintBtn.textContent = hintVisible ? "Piilota" : "Näytä vinkki";
+      hintBody.style.display = hintVisible ? "block" : "none";
+      if (hintVisible) {
+        const rec = CG.recommendNextGuess(sheetData, deduction);
+        const useBtnHtml =
+          !rec.allSolved && state.mode === "companion"
+            ? `<button class="btn btn-primary" id="applyHintGuessBtn" style="width:100%;">➕ Käytä arvauksessa</button>`
+            : "";
+        hintBody.innerHTML = `
+          <div class="hint-pick">
+            ${rec.allSolved ? "🎉 Valmis syytökseen: " : "Suositus: "}
+            ${escapeHtml(rec.suspect)} · ${escapeHtml(rec.weapon)} · ${escapeHtml(rec.room)}
+          </div>
+          <ul class="hint-reasons">
+            ${rec.reasons.map(r => `<li>${escapeHtml(r)}</li>`).join("")}
+          </ul>
+          ${useBtnHtml}
+        `;
+        const applyBtn = document.getElementById("applyHintGuessBtn");
+        if (applyBtn) {
+          applyBtn.addEventListener("click", () => {
+            switchTab("play");
+            document.getElementById("gSuspect").value = rec.suspect;
+            document.getElementById("gWeapon").value = rec.weapon;
+            document.getElementById("gRoom").value = rec.room;
+            updateShownCardField();
+          });
+        }
+      }
+    }
+
     // Sheet table
     const table = document.getElementById("sheetTable");
     const players = sheetData.players;
     let html = `<thead><tr><th>Kortti</th>${players
-      .map(p => `<th>${escapeHtml(p)}</th>`)
+      .map((p, idx) => {
+        const hs = Number(handSizes[idx]);
+        const sub = hs > 0 ? `<div class="th-sub">${yesCounts[idx]}/${hs} k</div>` : "";
+        return `<th>${escapeHtml(p)}${sub}</th>`;
+      })
       .join("")}</tr></thead><tbody>`;
 
     for (const cat of CG.allCategories(sheetData.edition)) {
@@ -633,9 +704,25 @@
         for (let p = 0; p < players.length; p++) {
           const val = status[card][p];
           const auto = isAuto[card][p];
-          const symbol = val === "yes" ? "✓" : val === "no" ? "✕" : val === "maybe" ? "?" : "";
-          const cls = ["cell-btn", val, auto ? "auto" : ""].filter(Boolean).join(" ");
-          html += `<td><button class="${cls}" data-card="${escapeHtml(card)}" data-player="${p}">${symbol}${auto && symbol ? "<span style='font-size:9px;'>✨</span>" : ""}</button></td>`;
+          const marks = clueMarks[card] ? clueMarks[card][p] : [];
+          let content = "";
+          let extraCls = "";
+          let title = "";
+
+          if (val === "yes") {
+            content = `✓${auto ? "<span style='font-size:9px;'>✨</span>" : ""}`;
+          } else if (val === "no") {
+            content = `✕${auto ? "<span style='font-size:9px;'>✨</span>" : ""}`;
+          } else if (val === "maybe") {
+            content = marks.length > 0 ? `${marks.join(",")}?` : "?";
+          } else if (marks.length > 0) {
+            content = `${marks.join(",")}?`;
+            extraCls = "clue-mark";
+            title = `Salainen johtolanka #${marks.join(", #")}`;
+          }
+
+          const cls = ["cell-btn", val, auto ? "auto" : "", extraCls].filter(Boolean).join(" ");
+          html += `<td><button class="${cls}" data-card="${escapeHtml(card)}" data-player="${p}"${title ? ` title="${escapeHtml(title)}"` : ""}>${content}</button></td>`;
         }
         html += `</tr>`;
       }
@@ -650,9 +737,27 @@
         cycleManualCell(card, p);
       });
     });
+
+    // Active secret clues card
+    const cluesCard = document.getElementById("activeCluesCard");
+    const cluesList = document.getElementById("activeCluesList");
+    if (cluesCard && cluesList) {
+      if (activeClues.length === 0) {
+        cluesCard.style.display = "none";
+      } else {
+        cluesCard.style.display = "block";
+        cluesList.innerHTML = activeClues
+          .map(cl => {
+            const pName = players[cl.player] || `Pelaaja ${cl.player + 1}`;
+            return `<div class="clue-pill"><b>#${cl.num} (${escapeHtml(pName)})</b>: jokin korteista <i>${cl.cards.map(escapeHtml).join(" / ")}</i></div>`;
+          })
+          .join("");
+      }
+    }
   }
 
   function cycleManualCell(card, p) {
+    pushUndo();
     const manualMap = state.mode === "play" ? state.manual : state.companion.manual;
     const key = `${card}__${p}`;
     const order = ["", "no", "yes", "maybe"];
@@ -707,6 +812,7 @@
 
     listEl.querySelectorAll("[data-del-guess]").forEach(btn => {
       btn.addEventListener("click", () => {
+        pushUndo();
         const idx = Number(btn.dataset.delGuess);
         state.companion.guesses.splice(idx, 1);
         saveState();
@@ -764,6 +870,7 @@
       return;
     }
 
+    pushUndo();
     state.companion.guesses.push({
       id: Date.now(),
       asker,
@@ -794,6 +901,8 @@
 
     if (!isPlay) {
       const comp = state.companion;
+      if (!Array.isArray(comp.handSizes)) comp.handSizes = comp.players.map(() => 0);
+      while (comp.handSizes.length < comp.players.length) comp.handSizes.push(0);
       document.getElementById("editionSelect").value = comp.edition;
 
       const pe = document.getElementById("playersEditor");
@@ -802,6 +911,7 @@
           (name, idx) => `
           <div class="player-row">
             <input type="text" value="${escapeHtml(name)}" data-player-idx="${idx}" />
+            <input type="number" class="hand-size-input" min="0" max="9" placeholder="k" title="Käsikorttien määrä" value="${comp.handSizes[idx] > 0 ? comp.handSizes[idx] : ""}" data-hand-size-idx="${idx}" />
             ${comp.players.length > 2 ? `<button class="del-btn" data-remove-player="${idx}">✕</button>` : ""}
           </div>
         `
@@ -815,9 +925,23 @@
         });
       });
 
+      pe.querySelectorAll("input[data-hand-size-idx]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          pushUndo();
+          const idx = Number(inp.dataset.handSizeIdx);
+          const v = Math.max(0, Math.min(9, parseInt(inp.value, 10) || 0));
+          comp.handSizes[idx] = v;
+          saveState();
+          renderSheet();
+        });
+      });
+
       pe.querySelectorAll("[data-remove-player]").forEach(btn => {
         btn.addEventListener("click", () => {
-          comp.players.splice(Number(btn.dataset.removePlayer), 1);
+          pushUndo();
+          const idx = Number(btn.dataset.removePlayer);
+          comp.players.splice(idx, 1);
+          comp.handSizes.splice(idx, 1);
           saveState();
           renderAll();
         });
@@ -833,6 +957,7 @@
 
       grid.querySelectorAll("[data-my-card]").forEach(btn => {
         btn.addEventListener("click", () => {
+          pushUndo();
           const c = btn.dataset.myCard;
           const idx = comp.myCards.indexOf(c);
           if (idx >= 0) comp.myCards.splice(idx, 1);
@@ -903,6 +1028,7 @@
 
   function renderAll() {
     updateModeChrome();
+    updateUndoBtn();
     renderPlayView();
     renderSheet();
     renderLog();
@@ -912,6 +1038,11 @@
   // --- EVENT BINDINGS ---
   function bindEvents() {
     document.getElementById("themeBtn").addEventListener("click", toggleTheme);
+    document.getElementById("undoBtn").addEventListener("click", performUndo);
+    document.getElementById("toggleHintBtn").addEventListener("click", () => {
+      hintVisible = !hintVisible;
+      renderSheet();
+    });
     document.getElementById("newGameHeaderBtn").addEventListener("click", () => {
       if (state.mode === "play") {
         if (confirm("Aloitetaanko uusi Cluedo-peli samoilla asetuksilla?")) {
@@ -920,6 +1051,7 @@
         }
       } else {
         if (confirm("Nollataanko kaikki merkinnät, omat kortit ja arvausloki uutta peliä varten?")) {
+          pushUndo();
           state.companion.manual = {};
           state.companion.guesses = [];
           state.companion.myCards = [];
@@ -959,7 +1091,17 @@
 
     document.getElementById("addPlayerBtn").addEventListener("click", () => {
       if (state.companion.players.length >= 6) return;
+      pushUndo();
       state.companion.players.push(`Pelaaja ${state.companion.players.length + 1}`);
+      if (!Array.isArray(state.companion.handSizes)) state.companion.handSizes = [];
+      state.companion.handSizes.push(0);
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById("autoHandSizesBtn").addEventListener("click", () => {
+      pushUndo();
+      state.companion.handSizes = CG.defaultHandSizes(state.companion.players.length);
       saveState();
       renderAll();
     });
@@ -972,6 +1114,7 @@
 
     document.getElementById("resetNotesBtn").addEventListener("click", () => {
       if (!confirm("Nollataanko merkinnät?")) return;
+      pushUndo();
       if (state.mode === "play") {
         state.manual = {};
       } else {

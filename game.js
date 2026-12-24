@@ -612,6 +612,13 @@
     return { action: "suggest", suspect, weapon, room: enteredRoom, ...result };
   }
 
+  function defaultHandSizes(playerCount) {
+    const n = Math.max(2, Math.min(6, Number(playerCount) || 4));
+    const base = Math.floor(18 / n);
+    const rem = 18 % n;
+    return Array.from({ length: n }, (_, i) => base + (i < rem ? 1 : 0));
+  }
+
   // --- PÄÄTTELYMOOTTORI (preserved & enhanced from Cluedo-etsivä) ---
   function computeDeduction(sheetState) {
     const edition = sheetState.edition || "white";
@@ -621,6 +628,7 @@
     const myCards = sheetState.myCards || [];
     const manual = sheetState.manual || {};
     const guesses = sheetState.guesses || [];
+    const handSizes = sheetState.handSizes || [];
 
     const status = {};
     const isAuto = {};
@@ -682,10 +690,11 @@
     // 4. Iteratiivinen päättely
     let changed = true;
     let guard = 0;
-    while (changed && guard < 30) {
+    while (changed && guard < 40) {
       changed = false;
       guard++;
 
+      // 4a. Jos jollain pelaajalla on kortti, muilla ei voi olla sitä
       for (const c of cards) {
         const owner = status[c].indexOf("yes");
         if (owner !== -1) {
@@ -695,11 +704,33 @@
         }
       }
 
+      // 4b. Salaiset johtolangat: jos 2 kolmesta on 'no', 3. on pakko olla 'yes'
       for (const cl of clues) {
         if (cl.cards.some(c => status[c] && status[c][cl.player] === "yes")) continue;
         const possible = cl.cards.filter(c => status[c] && status[c][cl.player] !== "no");
         if (possible.length === 1) {
           if (setAuto(possible[0], cl.player, "yes")) changed = true;
+        }
+      }
+
+      // 4c. Korttimääräpäättely per pelaaja
+      for (let p = 0; p < n; p++) {
+        const size = Number(handSizes[p]);
+        if (!size || size <= 0) continue;
+        let yesCount = 0;
+        const unknown = [];
+        for (const c of cards) {
+          if (status[c][p] === "yes") yesCount++;
+          else if (status[c][p] !== "no") unknown.push(c);
+        }
+        if (yesCount === size && unknown.length > 0) {
+          for (const c of unknown) {
+            if (setAuto(c, p, "no")) changed = true;
+          }
+        } else if (yesCount + unknown.length === size && unknown.length > 0) {
+          for (const c of unknown) {
+            if (setAuto(c, p, "yes")) changed = true;
+          }
         }
       }
     }
@@ -722,7 +753,111 @@
       }
     }
 
-    return { status, isAuto, solvedCards, solution };
+    // 6. Aktiiviset (ratkaisemattomat) salaiset johtolangat & merkit taulukkoon
+    const clueMarks = {};
+    for (const c of cards) {
+      clueMarks[c] = Array.from({ length: n }, () => []);
+    }
+    const activeClues = [];
+    for (const cl of clues) {
+      if (cl.cards.some(c => status[c] && status[c][cl.player] === "yes")) continue;
+      const possible = cl.cards.filter(c => status[c] && status[c][cl.player] !== "no");
+      if (possible.length >= 2) {
+        const clueNum = activeClues.length + 1;
+        activeClues.push({ num: clueNum, player: cl.player, cards: possible });
+        for (const c of possible) {
+          clueMarks[c][cl.player].push(clueNum);
+        }
+      }
+    }
+
+    // 7. Löydettyjen korttien määrä per pelaaja
+    const yesCounts = Array(n).fill(0);
+    for (const c of cards) {
+      for (let p = 0; p < n; p++) {
+        if (status[c][p] === "yes") yesCounts[p]++;
+      }
+    }
+
+    return { status, isAuto, solvedCards, solution, clueMarks, activeClues, yesCounts };
+  }
+
+  function recommendNextGuess(sheetState, precomputed) {
+    const edition = sheetState.edition || "white";
+    const deduction = precomputed || computeDeduction(sheetState);
+    const { status, solution, clueMarks } = deduction;
+    const n = (sheetState.players || []).length;
+
+    const allSolved =
+      solution.Epäillyt !== "?" &&
+      solution.Aseet !== "?" &&
+      solution.Huoneet !== "?";
+
+    if (allSolved) {
+      return {
+        suspect: solution.Epäillyt,
+        weapon: solution.Aseet,
+        room: solution.Huoneet,
+        allSolved: true,
+        reasons: ["Kaikki kolme korttia on jo päätelty — voit tehdä lopullisen syytöksen!"]
+      };
+    }
+
+    const pickForCategory = (catName, items) => {
+      const solved = solution[catName] !== "?";
+      if (solved) {
+        const own = items.find(c => status[c] && status[c][0] === "yes");
+        if (own) {
+          return {
+            card: own,
+            reason: `${catName} on jo ratkaistu (${solution[catName]}) → käytä omaa korttiasi "${own}" hämäykseksi, jotta muut eivät voi kumota sillä.`
+          };
+        }
+        return {
+          card: solution[catName],
+          reason: `${catName} on jo ratkaistu (${solution[catName]}).`
+        };
+      }
+
+      let bestCard = items[0];
+      let bestScore = -1;
+      let bestClues = 0;
+      let bestUnknown = 0;
+
+      for (const c of items) {
+        const ownedBySomeone = status[c].includes("yes");
+        let unknownOthers = 0;
+        let clueHits = 0;
+        for (let p = 1; p < n; p++) {
+          if (status[c][p] !== "yes" && status[c][p] !== "no") unknownOthers++;
+          if (clueMarks[c] && clueMarks[c][p]) clueHits += clueMarks[c][p].length;
+        }
+        const score = (ownedBySomeone ? 0 : 100) + unknownOthers * 10 + clueHits * 15;
+        if (score > bestScore) {
+          bestScore = score;
+          bestCard = c;
+          bestClues = clueHits;
+          bestUnknown = unknownOthers;
+        }
+      }
+
+      const detail = bestClues > 0
+        ? `selvittää ${bestUnknown} avointa solua ja purkaa salaista johtolankaa`
+        : `selvittää ${bestUnknown} avointa solua`;
+      return { card: bestCard, reason: `${catName}: "${bestCard}" (${detail}).` };
+    };
+
+    const sPick = pickForCategory("Epäillyt", getSuspects(edition));
+    const wPick = pickForCategory("Aseet", WEAPONS);
+    const rPick = pickForCategory("Huoneet", ROOMS);
+
+    return {
+      suspect: sPick.card,
+      weapon: wPick.card,
+      room: rPick.card,
+      allSolved: false,
+      reasons: [sPick.reason, wPick.reason, rPick.reason]
+    };
   }
 
   return {
@@ -749,6 +884,8 @@
     resolveAccusation,
     advanceTurn,
     runAITurn,
-    computeDeduction
+    defaultHandSizes,
+    computeDeduction,
+    recommendNextGuess
   };
 });
